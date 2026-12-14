@@ -6,6 +6,7 @@ All notable changes to this package are listed here, newest first. Versions foll
 
 ### Added
 
+- Unknown commands and options suggest the closest match within Levenshtein distance 2 (e.g. `did you mean --since?`). (issue #65)
 - `show --utc` prints the session's time range and the event times in UTC. Contributed by MentalOfCrow (#57, issue #43).
 - `list --since YYYY-MM-DD --until YYYY-MM-DD` keeps the sessions whose modification day falls in the window, both ends included, before `--limit` applies. Days and the displayed times are local, or UTC with `--utc`. An invalid date exits 2 with the same message as `stats`. Contributed by Tejaa11 (#59, issue #33).
 

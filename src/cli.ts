@@ -9,7 +9,7 @@ import { AGENTS, type AgentId, type SessionEvent, type SessionRef } from './sche
 import { UNPRICED_MODELS, findPrice } from './pricing.js';
 import { dayOf } from './stats.js';
 import { collectUsage, type CollectUsageOptions } from './usage.js';
-import { plural } from './util.js';
+import { closest, plural } from './util.js';
 import { quietSqliteWarning } from './warnings.js';
 
 const HELP = `agent-session-trail: read coding agents' session histories
@@ -112,7 +112,11 @@ function parseArgs(argv: string[]): Args {
 function checkArgs(a: Args, cmd: string): void {
   const spec = COMMANDS[cmd]!;
   for (const name of a.flags.keys()) {
-    if (!spec.flags.includes(name) && !GLOBAL_FLAGS.includes(name)) fail(`${cmd} has no option --${name} (see --help)`);
+    if (!spec.flags.includes(name) && !GLOBAL_FLAGS.includes(name)) {
+      const suggestion = closest(name, [...spec.flags, ...GLOBAL_FLAGS]);
+      const hint = suggestion ? `; did you mean --${suggestion}?` : '';
+      fail(`${cmd} has no option --${name}${hint} (see --help)`);
+    }
   }
   if (a.positional.length > spec.positional) fail(`unexpected argument "${a.positional[spec.positional]}" for ${cmd}`);
 }
@@ -591,8 +595,11 @@ async function main(): Promise<void> {
       return cmdStats(a);
     case 'doctor':
       return cmdDoctor(a);
-    default:
-      fail(`unknown command "${a.cmd}"\n\n${HELP}`);
+    default: {
+      const suggestion = closest(a.cmd, [...Object.keys(COMMANDS), 'help']);
+      const hint = suggestion ? `; did you mean "${suggestion}"?` : '';
+      fail(`unknown command "${a.cmd}"${hint}\n\n${HELP}`);
+    }
   }
 }
 

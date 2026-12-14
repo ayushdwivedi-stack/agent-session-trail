@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { CLAUDE_DIR, CLAUDE_DRIFT, CODEX_HOME, HAS_SQLITE, isolatedEnv } from './helpers.js';
+import { levenshtein } from '../src/util.js';
 
 const CLI = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
@@ -167,4 +168,20 @@ test('an unknown or empty agent inside a --agent list is an error with exit code
   const empty = run('list', '--agent', 'claude-code,');
   assert.equal(empty.code, 2);
   assert.match(empty.err, /empty agent name in --agent "claude-code,"/);
+});
+
+test('suggests closest command or option on typos within edit distance 2', () => {
+  assert.equal(levenshtein('kitten', 'sitting'), 3);
+
+  const opt = run('stats', '--sinse', '2026-01-01');
+  assert.equal(opt.code, 2);
+  assert.match(opt.err, /did you mean --since\?/);
+
+  const cmd = run('stat');
+  assert.equal(cmd.code, 2);
+  assert.match(cmd.err, /did you mean "stats"\?/);
+
+  const far = run('stats', '--zzzzzzzz');
+  assert.equal(far.code, 2);
+  assert.doesNotMatch(far.err, /did you mean/);
 });
