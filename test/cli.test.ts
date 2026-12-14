@@ -96,9 +96,34 @@ test('show --utc switches both the session range and event times to UTC', () => 
 test('stats prints per-day, per-model totals', () => {
   const r = run('stats', '--json', '--utc');
   assert.equal(r.code, 0, r.err);
-  const j = JSON.parse(r.out) as { duplicatesSkipped: number; rows: { model: string }[] };
+  const j = JSON.parse(r.out) as {
+    duplicatesSkipped: number;
+    total: { calls: number; input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; recordedCost: number; unpricedCalls: number };
+    byAgent: Record<string, { calls: number; input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; recordedCost: number; unpricedCalls: number }>;
+    rows: { agent: string; model: string }[];
+  };
   assert.equal(j.duplicatesSkipped, 1);
   assert.ok(j.rows.some((x) => x.model === 'gpt-5.5-codex'));
+  assert.deepEqual(Object.keys(j.byAgent).sort(), [...new Set(j.rows.map((x) => x.agent))].sort());
+  const sum = { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, recordedCost: 0, unpricedCalls: 0 };
+  for (const agentTotals of Object.values(j.byAgent)) {
+    sum.calls += agentTotals.calls;
+    sum.input += agentTotals.input;
+    sum.output += agentTotals.output;
+    sum.cacheRead += agentTotals.cacheRead;
+    sum.cacheWrite += agentTotals.cacheWrite;
+    sum.cost += agentTotals.cost;
+    sum.recordedCost += agentTotals.recordedCost;
+    sum.unpricedCalls += agentTotals.unpricedCalls;
+  }
+  assert.equal(sum.calls, j.total.calls);
+  assert.equal(sum.input, j.total.input);
+  assert.equal(sum.output, j.total.output);
+  assert.equal(sum.cacheRead, j.total.cacheRead);
+  assert.equal(sum.cacheWrite, j.total.cacheWrite);
+  assert.ok(Math.abs(sum.cost - j.total.cost) < 1e-12);
+  assert.ok(Math.abs(sum.recordedCost - j.total.recordedCost) < 1e-12);
+  assert.equal(sum.unpricedCalls, j.total.unpricedCalls);
   assert.match(run('stats', '--since', '2026-01-01').out, /Total/);
   assert.equal(run('stats', '--since', 'yesterday').code, 2);
 });
