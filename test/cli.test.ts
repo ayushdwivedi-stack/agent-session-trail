@@ -168,3 +168,35 @@ test('an unknown or empty agent inside a --agent list is an error with exit code
   assert.equal(empty.code, 2);
   assert.match(empty.err, /empty agent name in --agent "claude-code,"/);
 });
+
+test('help <command> and <command> --help print only that command; --help prints everything', () => {
+  const cmds = ['list', 'show', 'stats', 'doctor'] as const;
+  const full = run('--help');
+  assert.equal(full.code, 0, full.err);
+  assert.equal(run('help').out, full.out);
+  assert.match(full.out, /^Agents:/m);
+  for (const cmd of cmds) {
+    assert.match(full.out, new RegExp(`agent-session-trail ${cmd}\\b`));
+  }
+
+  for (const cmd of cmds) {
+    const byHelp = run('help', cmd);
+    assert.equal(byHelp.code, 0, byHelp.err);
+    assert.match(byHelp.out, new RegExp(`agent-session-trail ${cmd}\\b`));
+    assert.match(byHelp.out, new RegExp(`^  ${cmd}\\s+`, 'm'));
+    assert.doesNotMatch(byHelp.out, /^Agents:/m);
+    for (const other of cmds) {
+      if (other !== cmd) {
+        assert.doesNotMatch(byHelp.out, new RegExp(`agent-session-trail ${other}\\b`));
+        assert.doesNotMatch(byHelp.out, new RegExp(`^  ${other}\\s+`, 'm'));
+      }
+    }
+    const byFlag = run(cmd, '--help');
+    assert.equal(byFlag.code, 0, byFlag.err);
+    assert.equal(byFlag.out, byHelp.out);
+  }
+
+  const bad = run('help', 'nosuchcommand');
+  assert.equal(bad.code, 2);
+  assert.match(bad.err, /unknown command "nosuchcommand"/);
+});

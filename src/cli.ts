@@ -12,14 +12,41 @@ import { collectUsage, type CollectUsageOptions } from './usage.js';
 import { plural } from './util.js';
 import { quietSqliteWarning } from './warnings.js';
 
+const COMMAND_HELP: Record<string, { usage: string; body: string }> = {
+  list: {
+    usage: '  agent-session-trail list [--agent <a[,a...]>] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--utc] [--limit <n>] [--subagents] [--no-peek] [--json]',
+    body: `  list     Sessions, newest first. Without --no-peek the first records of each
+           listed session are read for its folder and title.
+           --since and --until include both endpoints and filter by modification
+           day before --limit. --utc uses UTC for days and displayed times.`,
+  },
+  show: {
+    usage: '  agent-session-trail show <id|path> [--json | --ndjson] [--full] [--meta] [--utc]',
+    body: `  show     One session as text, as one JSON document (--json) or as one event
+           per line (--ndjson). --meta includes bookkeeping records.
+           --utc prints the text header and event times in UTC.`,
+  },
+  stats: {
+    usage: `  agent-session-trail stats [--agent <a[,a...]>] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--utc] [--json | --csv]
+                       [--no-cache] [--workers <n>]`,
+    body: `  stats    Tokens and dollar cost per day, agent and model; model calls
+           repeated across files are counted once. Unchanged sessions come
+           from a cache, changed ones are read in parallel.`,
+  },
+  doctor: {
+    usage: '  agent-session-trail doctor [--agent <a[,a...]>] [--file <path>]... [--json] [--strict] [--redact]',
+    body: `  doctor   Every record type and field the adapters did not recognise, per
+           agent version. --strict exits 1 when anything is unknown or a
+           SQLite store could not be checked on this Node. --redact replaces
+           every path with the agent and a short hash, for pasting into an
+           issue.`,
+  },
+};
+
 const HELP = `agent-session-trail: read coding agents' session histories
 
 Usage:
-  agent-session-trail list [--agent <a[,a...]>] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--utc] [--limit <n>] [--subagents] [--no-peek] [--json]
-  agent-session-trail show <id|path> [--json | --ndjson] [--full] [--meta] [--utc]
-  agent-session-trail stats [--agent <a[,a...]>] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--utc] [--json | --csv]
-                       [--no-cache] [--workers <n>]
-  agent-session-trail doctor [--agent <a[,a...]>] [--file <path>]... [--json] [--strict] [--redact]
+${Object.values(COMMAND_HELP).map((c) => c.usage).join('\n')}
 
 Agents: ${AGENTS.join(', ')}.
 Each agent's sessions are read from its default folder or the variable the
@@ -38,22 +65,13 @@ changed; the only file of its own written is the stats cache
 through its -wal and -shm files when they exist, as any SQLite reader does;
 when neither exists none is created (Node 22.15 or later).
 
-  list     Sessions, newest first. Without --no-peek the first records of each
-           listed session are read for its folder and title.
-           --since and --until include both endpoints and filter by modification
-           day before --limit. --utc uses UTC for days and displayed times.
-  show     One session as text, as one JSON document (--json) or as one event
-           per line (--ndjson). --meta includes bookkeeping records.
-           --utc prints the text header and event times in UTC.
-  stats    Tokens and dollar cost per day, agent and model; model calls
-           repeated across files are counted once. Unchanged sessions come
-           from a cache, changed ones are read in parallel.
-  doctor   Every record type and field the adapters did not recognise, per
-           agent version. --strict exits 1 when anything is unknown or a
-           SQLite store could not be checked on this Node. --redact replaces
-           every path with the agent and a short hash, for pasting into an
-           issue.
+${Object.values(COMMAND_HELP).map((c) => c.body).join('\n')}
 `;
+
+function commandHelp(cmd: string): string {
+  const entry = COMMAND_HELP[cmd]!;
+  return `Usage:\n${entry.usage}\n\n${entry.body}\n`;
+}
 
 interface Args {
   cmd: string | undefined;
@@ -577,7 +595,21 @@ async function main(): Promise<void> {
     out(pkg.version);
     return;
   }
-  if (has(a, 'help') || !a.cmd || a.cmd === 'help') {
+  if (a.cmd === 'help') {
+    const target = a.positional[0];
+    if (target !== undefined) {
+      if (!COMMAND_HELP[target]) fail(`unknown command "${target}"`);
+      out(commandHelp(target));
+    } else {
+      out(HELP);
+    }
+    return;
+  }
+  if (has(a, 'help')) {
+    out(a.cmd && COMMAND_HELP[a.cmd] ? commandHelp(a.cmd) : HELP);
+    return;
+  }
+  if (!a.cmd) {
     out(HELP);
     return;
   }
