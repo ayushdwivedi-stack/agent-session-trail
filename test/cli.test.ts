@@ -67,6 +67,40 @@ test('list rejects invalid dates like stats', () => {
   }
 });
 
+test('list --title filters case-insensitively on full title and rejects --no-peek', (t) => {
+  const byKnownTitle = run('list', '--title', 'hEaLtH cHeCk', '--json', '--limit', '0');
+  assert.equal(byKnownTitle.code, 0, byKnownTitle.err);
+  const parsed = JSON.parse(byKnownTitle.out) as { total: number; sessions: { ref: { id: string }; title?: string }[] };
+  assert.ok(parsed.total >= 1);
+  assert.ok(parsed.sessions.every((s) => s.title?.toLowerCase().includes('health check')));
+  assert.ok(parsed.sessions.some((s) => s.ref.id.startsWith('1111')));
+
+  const claudeDir = mkdtempSync(join(tmpdir(), 'trail-title-'));
+  t.after(() => rmSync(claudeDir, { recursive: true, force: true }));
+  const proj = join(claudeDir, 'projects', '-work-demo');
+  mkdirSync(proj, { recursive: true });
+  const longSuffix = 'TAIL_MARKER_AFTER_FIFTY_CHARS';
+  writeFileSync(
+    join(proj, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jsonl'),
+    [
+      JSON.stringify({ type: 'user', timestamp: '2026-11-20T10:00:00Z', message: { role: 'user', content: 'first prompt' } }),
+      JSON.stringify({ type: 'custom-title', customTitle: `${'A'.repeat(55)} ${longSuffix}` }),
+    ].join('\n') + '\n',
+  );
+  const r = spawnSync(process.execPath, [CLI, 'list', '--agent', 'claude-code', '--title', 'tail_marker_after_fifty_chars', '--json'], {
+    env: isolatedEnv({ CLAUDE_CONFIG_DIR: claudeDir, TZ: 'UTC' }),
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const custom = JSON.parse(r.stdout) as { total: number; sessions: { ref: { id: string }; title?: string }[] };
+  assert.equal(custom.total, 1);
+  assert.equal(custom.sessions[0]?.ref.id, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+
+  const noPeek = run('list', '--title', 'health', '--no-peek');
+  assert.equal(noPeek.code, 2);
+  assert.match(noPeek.err, /--title.*--no-peek/);
+});
+
 test('show prints text, JSON and NDJSON for an id prefix', () => {
   const text = run('show', '1111');
   assert.equal(text.code, 0, text.err);
